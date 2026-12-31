@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <title>משחק נובי גוד</title>
 <meta property="og:title" content="משחק נובי גוד">
-<meta property="og:description" content="סורקים, כותבים שם ומשחקים. 10 חידות, 30 שניות לכל אחת.">
+<meta property="og:description" content="סורקים, כותבים שם ומשחקים. 10 שאלות, 30 שניות לכל אחת.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -143,6 +143,11 @@ dialog::backdrop{background:#2a0009cc}
 .clock{justify-content:center;gap:18px;font-size:18px}
 @media(min-width:820px){.secs{width:140px;height:140px;font-size:46px}.secs.hot b{font-size:58px}.qr{width:min(100%,310px)}.clock{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.bub,.hand{animation:none;transition:none}}
+.top>*{white-space:nowrap}@media(max-width:480px){.top .disp{font-size:18px}.top button.pill{padding:8px 11px;font-size:15px}.top .code{letter-spacing:.06em}}
+.play{display:grid;gap:16px;width:100%}
+.side{padding:20px}.side h2{font-size:26px;margin-bottom:12px}.side .globe{display:none}
+.side .row{gap:9px;padding:6px 14px;font-size:18px}.side .row.first{font-size:20px;padding-block:9px}.side .row .n{width:1.2em}
+@media(min-width:820px){.play{grid-template-columns:minmax(0,1fr) 310px;align-items:start}.side .globe{display:block;width:170px;margin-top:18px}}
 </style>
 </head>
 <body>
@@ -206,7 +211,9 @@ let tok=store.get("tok"); if(!tok){tok=rnd(16);store.set("tok",tok)}
 let toastT; function toast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3800)}
 const fail=e=>{console.error(e);toast(e&&e.user?e.user:"אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.")};
 const oops=m=>Object.assign(new Error(m),{user:m});
-let busy=false; async function run(f){if(busy)return;busy=true;try{await f()}catch(e){fail(e)}finally{busy=false}}
+let busy=false; async function run(f){if(busy)return;busy=true;const slow=setTimeout(()=>{busy=false;toast("החיבור איטי. אפשר ללחוץ שוב.");reconnect()},6000);
+  try{await f()}catch(e){fail(e)}finally{clearTimeout(slow);busy=false}}
+async function reconnect(){try{await db.disableNetwork()}catch(e){}try{await db.enableNetwork()}catch(e){}}
 
 /* ---------- מצב ---------- */
 let code=null, g=null, unsub=null, offset=0, joinWhy="", sent={};
@@ -226,7 +233,7 @@ function connect(c){
   history.replaceState(null,"","?g="+c); paint("load",`<div class="main center"><p>מתחברים לסבב…</p></div>`);
   unsub=ref(c).onSnapshot(s=>{
     if(!s.exists){ if(!s.metadata.fromCache){g=null;gone()} return; }
-    const had=!!mine(); g=s.data({serverTimestamps:"estimate"});
+    const had=!!mine(); g=s.data({serverTimestamps:"estimate"}); if(g.phase==="board")g.phase="reveal";
     if(had&&!mine()&&!amHost()&&!leaving)joinWhy=had&&Object.values(g.players).some(p=>norm(p.name)===norm(store.get("name")||""))
       ?"נכנסו עם השם הזה ממכשיר אחר.":"המנחה פינה את המקום. אפשר להצטרף שוב.";
     leaving=false; render();
@@ -248,24 +255,26 @@ async function newRound(demo=false){
   if(old&&old!==c)ref(old).get().then(s=>{if(s.exists&&s.get("host")===tok)return s.ref.delete()}).catch(()=>{});
   connect(c);
 }
-const tx=(phase,q,f)=>db.runTransaction(async t=>{const s=await t.get(ref(code)),d=s.data();
-  if(!d||d.host!==tok||d.phase!==phase||d.q!==q)return; const u=f(d); if(u)t.update(ref(code),u)});
+/* מעבר בין שלבים: נכתב מקומית ומוצג מיד, והסנכרון לשרת קורה ברקע. לכן הכפתור לא נתקע כשהרשת איטית */
+let lastStep=0;
+function step(u){ lastStep=Date.now();
+  const slow=setTimeout(()=>{toast("החיבור איטי. מנסים להתחבר שוב…");reconnect()},5000);
+  ref(code).update(u).catch(fail).finally(()=>clearTimeout(slow)); }
 const ask=q=>({phase:"question",q,qStart:FV.serverTimestamp(),["a.q"+q]:{}});
-function reveal(){const q=g.q; return tx("question",q,d=>{
-  const st=ms(d.qStart), right=d.qs[q].o.indexOf(0), u={phase:"reveal",gain:{}};
-  const ok=Object.entries((d.a||{})["q"+q]||{}).filter(([id,a])=>d.players[id]&&a.c===right&&ms(a.t)-st<=(SECS+2)*1000).sort((a,b)=>ms(a[1].t)-ms(b[1].t));
-  ok.forEach(([id,a],i)=>{const p=d.players[id],pts=PTS+(i?0:BONUS);u.gain[id]=pts;
+function reveal(){ if(!amHost()||g.phase!=="question")return;
+  const q=g.q, st=ms(g.qStart), right=g.qs[q].o.indexOf(0), u={phase:"reveal",gain:{}};
+  const ok=Object.entries(answers()).filter(([id,a])=>g.players[id]&&a.c===right&&ms(a.t)-st<=(SECS+2)*1000).sort((a,b)=>ms(a[1].t)-ms(b[1].t));
+  ok.forEach(([id,a],i)=>{const p=g.players[id],pts=PTS+(i?0:BONUS);u.gain[id]=pts;
     u[`players.${id}.score`]=p.score+pts;u[`players.${id}.ok`]=p.ok+1;u[`players.${id}.first`]=p.first+(i?0:1);u[`players.${id}.ms`]=p.ms+Math.max(0,ms(a.t)-st)});
-  return u})}
-function next(){const{phase,q}=g;
-  if(phase==="lobby")return tx(phase,q,d=>{if(!Object.keys(d.players).length)return;return{...ask(0),...(d.v===VER?{}:pick())}});
-  if(phase==="question")return reveal();
-  if(phase==="reveal")return tx(phase,q,()=>({phase:q+1<ROUNDS?"board":"podium"}));
-  if(phase==="board")return tx(phase,q,()=>ask(q+1));
-  if(phase==="podium")return restart();
-}
-const restart=()=>tx(g.phase,g.q,d=>{const players={};for(const[id,p]of Object.entries(d.players))players[id]={...p,score:0,ok:0,first:0,ms:0};
-  return{phase:"lobby",q:-1,a:{},gain:{},players,...pick()}});
+  step(u) }
+function next(){ if(!amHost()||Date.now()-lastStep<450)return; const{phase,q}=g; // ההשהיה מונעת דילוג בלחיצה כפולה
+  if(phase==="lobby"){if(Object.keys(g.players).length)step({...ask(0),...(g.v===VER?{}:pick())})}
+  else if(phase==="question")reveal();
+  else if(phase==="reveal")step(q+1<ROUNDS?ask(q+1):{phase:"podium"});
+  else if(phase==="podium")restart() }
+function restart(){ if(!amHost())return; const u={phase:"lobby",q:-1,a:{},gain:{},...pick()};
+  for(const id in g.players)for(const k of["score","ok","first","ms"])u[`players.${id}.${k}`]=0;
+  step(u) }
 const clearLobby=()=>ref(code).update({players:{},a:{},phase:"lobby",q:-1});
 const kick=id=>ref(code).update({["players."+id]:FV.delete()});
 
@@ -339,13 +348,13 @@ function feast(W){
   return`<g fill="#fffdf7">${lace}<rect y="${y-2}" width="${W}" height="52"/></g><path d="M0 ${y-1}H${W}" stroke="#ecd9b4" stroke-width="3"/><g fill="none" stroke="#c81e36" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round">${stitch}</g><path d="M0 ${y+12}H${W}M0 ${y+46}H${W}" stroke="#c81e36" stroke-width="2"/>${mid}${side}`;
 }
 const garland=()=>`<div class="garland" aria-hidden="true">${Array.from({length:SECS},(_,i)=>`<i style="--c:${BULB[i%4]}"></i>`).join("")}</div>`;
-const boardHTML=me=>`<ol class="board">${ranked().map((p,i)=>`<li class="row${i===0&&p.score?" first":""}${p.id===me?" me":""}"><span class="n">${i===0&&p.score?"👑":i+1}</span>${av(p)}<span class="nm">${esc(p.name)}</span><span class="pts">${p.score}</span>${g.phase==="board"&&g.gain&&g.gain[p.id]?`<span class="plus">+${g.gain[p.id]}</span>`:""}</li>`).join("")}</ol>`;
+const boardHTML=me=>`<ol class="board">${ranked().map((p,i)=>`<li class="row${i===0&&p.score?" first":""}${p.id===me?" me":""}"><span class="n">${i===0&&p.score?"👑":i+1}</span>${av(p)}<span class="nm">${esc(p.name)}</span><span class="pts">${p.score}</span>${g.phase==="reveal"&&g.gain&&g.gain[p.id]?`<span class="plus">+${g.gain[p.id]}</span>`:""}</li>`).join("")}</ol>`;
 function podium(me){const r=ranked(), s=(p,n)=>p?`<div>${n===1?'<span class="crown">👑</span>':""}${av(p)}<p class="nm">${esc(p.name)}</p><p class="step s${n}"><b>${n}</b>${p.score}</p></div>`:"<div></div>";
   return`${HELLO}<h1 class="center" style="font-size:clamp(26px,6vw,46px)">${r[0]?esc(r[0].name)+" במקום הראשון":"סוף המשחק"}</h1>
   <div class="pod">${s(r[1],2)}${s(r[0],1)}${s(r[2],3)}</div><div class="card narrow" style="width:100%">${boardHTML(me)}</div>`}
 const qrCache={}; function qr(){const u=joinURL(); if(!qrCache[u]){if(typeof qrcode==="undefined")return"";const q=qrcode(0,"M");q.addData(u);q.make();qrCache[u]=q.createSvgTag({cellSize:8,margin:16,scalable:true})}
   return`<div class="qr">${qrCache[u]}</div>`}
-const num=()=>`חידה ${g.q+1} מתוך ${ROUNDS}`;
+const num=()=>`שאלה ${g.q+1} מתוך ${ROUNDS}`;
 
 function render(){ if(!g)return;
   if(g.v!==VER&&g.phase!=="lobby")return paint("old",`<div class="main narrow center"><section class="card stack"><h1>המשחק התעדכן</h1><p>${amHost()?"פתחו סבב חדש כדי לשחק עם השאלות החדשות.":"המנחה צריך לרענן את הדף ולפתוח סבב חדש."}</p>${amHost()?'<button class="btn" data-do="new">סבב חדש</button>':""}</section></div>`);
@@ -357,17 +366,17 @@ function renderHost(){
   if(ph==="lobby")return paint("h-lobby",head+`<div class="main"><div class="lobby">
     <section class="card center stack"><h1 style="font-size:28px">סרקו כדי להצטרף</h1>${qr()}<div class="bigcode">${code}</div><button class="link" data-do="share">שליחת קישור במקום סריקה</button></section>
     <section class="card stack"><h2 style="font-size:26px">בפנים ${n} מתוך ${MAX}</h2>${n?`<ul class="chips">${P.map(p=>`<li class="chip">${av(p)}${esc(p.name)}<button class="x" data-do="kick" data-id="${p.id}" aria-label="הסרת ${esc(p.name)}">✕</button></li>`).join("")}</ul>`:"<p>השמות יופיעו כאן ברגע שיצטרפו.</p>"}
-    ${tree(0)}<p class="center">30 שניות לחידה. 10 נקודות לתשובה נכונה, ועוד 5 לראשון שענה נכון.</p>${g.demo?`<p class="center"><b>שאלות דמה לבדיקה בלבד.</b> למשחק האמיתי: אפשרויות, ואז סבב חדש.</p>`:""}${n?`<button class="link" data-do="clear">נקה לובי והתחל מחדש</button>`:""}</section>
+    ${tree(0)}<p class="center">30 שניות לשאלה. 10 נקודות לתשובה נכונה, ועוד 5 לראשון שענה נכון.</p>${g.demo?`<p class="center"><b>שאלות דמה לבדיקה בלבד.</b> למשחק האמיתי: אפשרויות, ואז סבב חדש.</p>`:""}${n?`<button class="link" data-do="clear">נקה לובי והתחל מחדש</button>`:""}</section>
     </div></div>`+cta(n?`התחלת המשחק (${n} בפנים)`:"מחכים לשחקן ראשון",!n),"wide");
   if(ph==="podium")return paint("h-pod",head+`<div class="main">${podium()}</div>`+cta("משחק חוזר עם אותם שחקנים"),"wide");
-  if(ph==="board")return paint("h-board"+g.q,head+`<div class="main"><div class="lobby"><section class="card stack"><h1 style="font-size:28px">טבלת המובילים</h1>${boardHTML()}</section><section class="stack center">${tree(g.q+1)}<p>${g.q+1} מתוך 10 כדורים דולקים על היולקה</p></section></div></div>`+cta("לחידה הבאה"),"wide");
+  const side=`<aside class="card side"><h2>ניקוד</h2>${boardHTML()}${n<=4?tree(ph==="question"?g.q:g.q+1):""}</aside>`, play=h=>`<div class="main"><div class="play"><div class="stack">${h}</div>${side}</div></div>`;
   const Q=quest(), A=answers(), c=[0,0,0,0]; Object.entries(A).forEach(([id,a])=>{if(g.players[id])c[a.c]++});
   const got=Object.keys(A).filter(id=>g.players[id]).length;
-  if(ph==="question")return paint("h-q"+g.q,head+`<div class="main">${garland()}<div class="clock"><p>ענו ${got} מתוך ${n}</p>${CLOCK}</div><h1 class="q">${Q.text}</h1>
-    <div class="opts">${Q.opts.map((o,i)=>`<div class="opt o${i}"><b>${LET[i]}</b>${o}</div>`).join("")}</div></div>`+cta("חשיפת התשובה"),"wide");
+  if(ph==="question")return paint("h-q"+g.q,head+play(`${garland()}<div class="clock"><p>ענו ${got} מתוך ${n}</p>${CLOCK}</div><h1 class="q">${Q.text}</h1>
+    <div class="opts">${Q.opts.map((o,i)=>`<div class="opt o${i}"><b>${LET[i]}</b>${o}</div>`).join("")}</div>`)+cta("חשיפת התשובה"),"wide");
   const f=Object.entries(g.gain||{}).find(([,v])=>v>PTS), fp=f&&g.players[f[0]];
-  paint("h-r"+g.q,head+`<div class="main"><h1 class="q">${Q.text}</h1><div class="opts">${Q.opts.map((o,i)=>`<div class="opt o${i} ${i===Q.right?"right":"dim"}"><b>${i===Q.right?"✓":LET[i]}</b>${o}<small>${c[i]||""}</small></div>`).join("")}</div>
-    <section class="card stack"><p style="color:var(--ink);font-size:20px">${Q.why}</p><p>${fp?`התשובה הנכונה הראשונה: ${esc(fp.name)}, 15 נקודות.`:"הפעם אף אחד לא ענה נכון."}</p></section></div>`+cta(g.q+1<ROUNDS?"לטבלת המובילים":"לפודיום"),"wide");
+  paint("h-r"+g.q,head+play(`<h1 class="q">${Q.text}</h1><div class="opts">${Q.opts.map((o,i)=>`<div class="opt o${i} ${i===Q.right?"right":"dim"}"><b>${i===Q.right?"✓":LET[i]}</b>${o}<small>${c[i]||""}</small></div>`).join("")}</div>
+    <section class="card stack"><p style="color:var(--ink);font-size:20px">${Q.why}</p><p>${fp?`התשובה הנכונה הראשונה: ${esc(fp.name)}, 15 נקודות.`:"הפעם אף אחד לא ענה נכון."}</p></section>`)+cta(g.q+1<ROUNDS?"לשאלה הבאה":"לפודיום"),"wide");
 }
 function renderPlayer(){
   const m=mine();
@@ -381,18 +390,17 @@ function renderPlayer(){
     <ul class="chips" style="justify-content:center">${ranked().sort((a,b)=>a.at-b.at).map(x=>`<li class="chip">${av(x)}${esc(x.name)}${x.id===id?" (אני)":""}</li>`).join("")}</ul></section>${out}</div>`);
   if(ph==="podium")return paint("p-pod",head+`<div class="main">${podium(id)}</div>`);
   const place=ranked().findIndex(x=>x.id===id)+1;
-  if(ph==="board")return paint("p-board"+g.q,head+`<div class="main narrow"><h1 class="center" style="font-size:30px">${place===1&&p.score?"👑 אתם מובילים!":"מקום "+place}</h1><section class="card">${boardHTML(id)}</section><p class="center">החידה הבאה מיד מתחילה</p></div>`);
   const Q=quest(), a=answers()[id], ch=a?a.c:sent[g.q];
   if(ph==="question"){const over=left()<=0, got=Object.keys(answers()).filter(i=>g.players[i]).length;
     return paint("p-q"+g.q,head+`<div class="main narrow">${garland()}<div class="clock"><p>${ch!=null?`התשובה נשלחה. ענו ${got} מתוך ${n}`:over?"נגמר הזמן":num()}</p>${CLOCK}</div><h1 class="q">${Q.text}</h1>
     <div class="opts">${Q.opts.map((o,i)=>`<button class="opt o${i}${ch===i?" pick":ch!=null||over?" dim":""}" data-do="ans" data-i="${i}"${ch!=null||over?" disabled":""}><b>${LET[i]}</b>${o}</button>`).join("")}</div></div>`);}
   const gain=(g.gain||{})[id];
   paint("p-r"+g.q,head+`<div class="main narrow center"><h1 class="verdict">${gain>PTS?"הכי מהר! +15":gain?"נכון! +10":ch==null?"נגמר הזמן":"לא הפעם"}</h1>
-    <section class="card stack"><p>התשובה הנכונה</p><div class="opt o${Q.right}"><b>${LET[Q.right]}</b>${Q.opts[Q.right]}</div><p style="color:var(--ink)">${Q.why}</p></section></div>`);
+    <section class="card stack"><p>התשובה הנכונה</p><div class="opt o${Q.right} right" style="outline:0"><b>${LET[Q.right]}</b>${Q.opts[Q.right]}</div><p style="color:var(--ink)">${Q.why}</p></section><section class="card stack"><h2 style="font-size:24px">${place===1&&p.score?"👑 אתם מובילים!":`מקום ${place} מתוך ${n}`}</h2>${boardHTML(id)}</section></div>`);
 }
 function home(msg=""){
   if(unsub)unsub(); unsub=null; g=null; code=null; history.replaceState(null,"",location.pathname);
-  paint("home"+msg,`<div class="main narrow center">${HELLO}<h1 style="font-size:clamp(34px,9vw,54px)">משחק נובי גוד</h1>${tree(10)}${msg?`<p>${msg}</p>`:"<p>10 חידות, עד 8 שחקנים, כל אחד מהטלפון שלו.</p>"}
+  paint("home"+msg,`<div class="main narrow center">${HELLO}<h1 style="font-size:clamp(34px,9vw,54px)">משחק נובי גוד</h1>${tree(10)}${msg?`<p>${msg}</p>`:"<p>10 שאלות, עד 8 שחקנים, כל אחד מהטלפון שלו.</p>"}
   <button class="btn" data-do="new">משחק חדש</button>
   <button class="link" data-do="demo">משחק ניסיון עם שאלות דמה</button>
   <form class="card stack" data-form="code"><div><label for="cd">יש לכם קוד?</label><input id="cd" class="code center" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="YA3MS2" value="${esc(store.get("last")||"")}"></div><button class="btn alt">הצטרפות עם קוד</button></form>
@@ -405,7 +413,7 @@ let yes=null;
 function box(h){dlg.innerHTML=h; if(!dlg.open)dlg.showModal()}
 function confirmBox(t,p,ok,f,no="ביטול"){yes=f;box(`<div class="stack"><h2 style="font-size:26px">${t}</h2><p>${p}</p><button class="btn" data-do="yes">${ok}</button><button class="btn alt" data-do="close">${no}</button></div>`)}
 const ACT={
-  new:()=>run(()=>newRound()), demo:()=>{dlg.close();run(()=>newRound(true))}, next:()=>run(next), close:()=>dlg.close(),
+  new:()=>run(()=>newRound()), demo:()=>{dlg.close();run(()=>newRound(true))}, next, close:()=>dlg.close(),
   yes:()=>{const f=yes;dlg.close();busy=false;run(f)},
   ans:b=>answer(+b.dataset.i),
   kick:b=>run(()=>kick(b.dataset.id)),
@@ -433,7 +441,7 @@ function tick(){
   document.querySelectorAll(".garland i").forEach((b,i)=>b.classList.toggle("on",i<s));
   const over=l<=0; if(over!==wasOver){wasOver=over;if(!amHost())render()}
   if(amHost()){const ids=Object.keys(g.players), all=ids.length&&ids.every(id=>answers()[id]);
-    if(all||now()-ms(g.qStart)>(SECS+1.2)*1000){revealAt=revealAt||Date.now()+(all?900:0);if(Date.now()>=revealAt){revealAt=Date.now()+4000;run(reveal)}}else revealAt=0}
+    if(all||now()-ms(g.qStart)>(SECS+1.2)*1000){revealAt=revealAt||Date.now()+(all?900:0);if(Date.now()>=revealAt){revealAt=Date.now()+4000;reveal()}}else revealAt=0}
 }
 setInterval(tick,200);
 
@@ -441,7 +449,7 @@ setInterval(tick,200);
 let hid=0; const wake=()=>{if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{})};
 document.addEventListener("click",wake,{once:true});
 document.addEventListener("visibilitychange",async()=>{if(document.hidden){hid=Date.now();return}wake();
-  if(code&&Date.now()-hid>4000)try{await db.disableNetwork();await db.enableNetwork()}catch(e){}});
+  if(code&&Date.now()-hid>4000)reconnect()});
 
 /* ---------- ענפי אשוח למעלה ושולי פרווה למטה ---------- */
 function hem(){ const W=document.documentElement.clientWidth, f=document.body.classList.contains("feast"), k=W+"|"+f; if(k===hemFor)return; hemFor=k;
