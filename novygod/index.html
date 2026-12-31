@@ -99,6 +99,7 @@ label{font-weight:700;display:block;margin-bottom:6px}
 .row .n{width:1.5em;text-align:center;font-weight:700;color:var(--soft)}
 .row .pts{margin-inline-start:auto;font-weight:700;font-variant-numeric:tabular-nums;font-size:22px}
 .row .plus{color:var(--pine);font-size:16px;font-weight:700;direction:ltr}
+.row .pts{font-size:18px;line-height:1.15;text-align:end;white-space:nowrap}.row .pts small{display:block;font-size:14px;font-weight:500;color:var(--soft)}.pod .step small{display:block;font-size:15px;font-weight:500}.pod .step.s3{min-height:128px}.pod .step.s2{min-height:158px}.pod .step.s1{min-height:200px}
 .row.first{background:linear-gradient(100deg,#ffe28f,var(--gold));border-color:var(--gold2);font-size:23px;padding-block:12px}
 .row.first .n{font-size:28px}
 .row.me{outline:3px solid var(--velvet);outline-offset:1px}
@@ -307,7 +308,11 @@ const ms=t=>t&&t.toMillis?t.toMillis():now();
 const amHost=()=>g&&g.host===tok;
 const mine=()=>g&&Object.entries(g.players||{}).find(([,p])=>p.tok===tok);
 const left=()=>Math.min(SECS,Math.max(0,SECS-(now()-ms(g.qStart))/1000));
-const ranked=()=>Object.entries(g.players||{}).map(([id,p])=>({id,...p})).sort((a,b)=>b.score-a.score||b.first-a.first||a.ms-b.ms||a.at-b.at);
+const ranked=()=>Object.entries(g.players||{}).map(([id,p])=>({id,...p})).sort((a,b)=>b.ok-a.ok||a.ms-b.ms||a.at-b.at);
+/* המנצח: הכי הרבה תשובות נכונות; בשוויון, הזמן הכולל הקצר ביותר בכל השאלות (בלי תשובה = 30 שניות) */
+/* מי שמצטרף באמצע: כל שאלה שכבר נסגרה נספרת לו כ-30 שניות */
+const late=d=>Math.max(0,d.q+(d.phase==="question"?0:1))*(d.phase==="lobby"?0:SECS*1000);
+const okTxt=n=>n===1?"נכונה אחת":`${n} נכונות`, secTxt=t=>`${(t/1000).toFixed(1)} שנ׳`;
 const quest=()=>{const s=g.qs[g.q],b=(g.demo?DEMO:BANK)[s.i];return{text:b[0],opts:s.o.map(k=>b[1][k]),right:s.o.indexOf(0),why:b[2]}};
 const answers=()=>(g.a||{})["q"+g.q]||{};
 const joinURL=()=>location.origin+location.pathname+"?g="+code;
@@ -322,7 +327,7 @@ function connect(c){
     if(had&&!mine()&&!amHost()&&!leaving)joinWhy=had&&Object.values(g.players).some(p=>norm(p.name)===norm(store.get("name")||""))
       ?"נכנסו עם השם הזה ממכשיר אחר.":"המנחה פינה את המקום. אפשר להצטרף שוב.";
     leaving=false; render();
-    if(g.phase!=="reveal")endShow(); else if(was==="question"+g.q&&(amHost()||mine()))show();
+    if(g.phase!=="reveal"){endShow(); if(g.phase==="podium"&&was&&was.startsWith("reveal"))finaleSound()} else if(was==="question"+g.q&&(amHost()||mine()))show();
   },fail);
   syncClock();
 }
@@ -351,7 +356,8 @@ function reveal(){ if(!amHost()||g.phase!=="question")return;
   const q=g.q, st=ms(g.qStart), right=g.qs[q].o.indexOf(0), u={phase:"reveal",gain:{}};
   const ok=Object.entries(answers()).filter(([id,a])=>g.players[id]&&a.c===right&&ms(a.t)-st<=(SECS+2)*1000).sort((a,b)=>ms(a[1].t)-ms(b[1].t));
   ok.forEach(([id,a],i)=>{const p=g.players[id],pts=PTS+(i?0:BONUS);u.gain[id]=pts;
-    u[`players.${id}.score`]=p.score+pts;u[`players.${id}.ok`]=p.ok+1;u[`players.${id}.first`]=p.first+(i?0:1);u[`players.${id}.ms`]=p.ms+Math.max(0,ms(a.t)-st)});
+    u[`players.${id}.score`]=p.score+pts;u[`players.${id}.ok`]=p.ok+1;u[`players.${id}.first`]=p.first+(i?0:1)});
+  for(const id in g.players){const a=answers()[id];u[`players.${id}.ms`]=g.players[id].ms+(a?Math.min(SECS*1000,Math.max(0,ms(a.t)-st)):SECS*1000)}
   step(u) }
 function next(){ if(!amHost()||Date.now()-lastStep<450)return; const{phase,q}=g; // ההשהיה מונעת דילוג בלחיצה כפולה
   if(phase==="lobby"){if(Object.keys(g.players).length)step({...ask(0),...(g.v===VER?{}:pick())})}
@@ -376,9 +382,9 @@ async function join(name,replace){
     if(me){t.update(ref(code),{[`players.${me[0]}.name`]:name});return}
     if(Object.keys(P).length>=MAX)throw oops("המשחק מלא: כבר יש 8 שחקנים.");
     const taken=Object.values(P).map(p=>p.col), col=COL.findIndex((_,i)=>!taken.includes(i));
-    t.update(ref(code),{["players.p"+rnd(7)]:{name,tok,col:Math.max(0,col),score:0,ok:0,first:0,ms:0,at:Date.now()}});
+    t.update(ref(code),{["players.p"+rnd(7)]:{name,tok,col:Math.max(0,col),score:0,ok:0,first:0,ms:late(s.data()),at:Date.now()}});
   });
-  if(clash)return confirmBox(`השם ״${esc(name)}״ כבר במשחק`,"אם זה אתם ממכשיר אחר, המשיכו עם אותן נקודות. אם זה מישהו אחר, בחרו שם שונה.","זה אני, להמשיך",()=>join(name,true),"אבחר שם אחר");
+  if(clash)return confirmBox(`השם ״${esc(name)}״ כבר במשחק`,"אם זה אתם ממכשיר אחר, המשיכו עם אותן תוצאות. אם זה מישהו אחר, בחרו שם שונה.","זה אני, להמשיך",()=>join(name,true),"אבחר שם אחר");
   store.set("name",name); store.set("last",code); joinWhy="";
 }
 async function answer(i){const m=mine(); if(!m||g.phase!=="question"||left()<=0||answers()[m[0]]||sent[g.q]!=null)return;
@@ -442,7 +448,7 @@ function feast(W){
   return`<g fill="#fffdf7">${lace}<rect y="${y-2}" width="${W}" height="52"/></g><path d="M0 ${y-1}H${W}" stroke="#ecd9b4" stroke-width="3"/><g fill="none" stroke="#c81e36" stroke-width="2.600" stroke-linejoin="round" stroke-linecap="round">${stitch}</g><path d="M0 ${y+12}H${W}M0 ${y+46}H${W}" stroke="#c81e36" stroke-width="2"/>${mid}${side}`;
 }
 const garland=()=>`<div class="garland" aria-hidden="true">${Array.from({length:SECS},(_,i)=>`<i style="--c:${BULB[i%4]}"></i>`).join("")}</div>`;
-const boardHTML=me=>`<ol class="board">${ranked().map((p,i)=>`<li class="row${i===0&&p.score?" first":""}${p.id===me?" me":""}"><span class="n">${i===0&&p.score?"👑":i+1}</span>${av(p)}<span class="nm">${esc(p.name)}</span><span class="pts">${p.score}</span>${g.phase==="reveal"&&g.gain&&g.gain[p.id]?`<span class="plus">+${g.gain[p.id]}</span>`:""}</li>`).join("")}</ol>`;
+const boardHTML=me=>`<ol class="board">${ranked().map((p,i)=>`<li class="row${i===0&&p.ok?" first":""}${p.id===me?" me":""}"><span class="n">${i===0&&p.ok?"👑":i+1}</span>${av(p)}<span class="nm">${esc(p.name)}</span><span class="pts">${okTxt(p.ok)}<small>${secTxt(p.ms)}</small></span></li>`).join("")}</ol>`;
 /* ---------- אנימציית החשיפה: גלגל שדה הפלאות, או נאום השנה החדשה בטלוויזיה (ציורים קריקטוריים) ---------- */
 const HOST_TV=`<svg class="guy" viewBox="0 0 214 200" aria-label="מנחה שדה הפלאות"><g class="bob" style="transform-origin:90px 200px">
  <path d="M16 202Q16 146 62 136H118Q164 146 164 202Z" fill="#1b1826"/><path d="M66 136 90 186 114 136Z" fill="#fff"/><path d="M66 136 50 152 84 196 90 186ZM114 136l16 16-34 44-6-10Z" fill="#37324a"/>
@@ -512,7 +518,7 @@ const SCENES=[
    <path d="M176 118Q170 60 214 54 262 54 258 124L250 160H176Z" fill="#0e7a4c"/><path d="M196 58q18-22 36-2l-6 12h-24z" fill="#17885a"/><path d="M194 66h40" stroke="#f6c453" stroke-width="6" stroke-linecap="round"/>${star5(217,108,18,"#f6c453")}
    <g transform="translate(120 -10) scale(1.05)">${MOROZ}</g><path d="M44 118Q30 116 34 134 42 192 90 194H246Q276 190 272 118 270 104 258 112 250 150 214 152H112Q70 152 58 124 54 118 44 118Z" fill="#a8142b" stroke="#f6c453" stroke-width="6" stroke-linejoin="round"/><path d="M84 174q14-14 28 0t28 0 28 0 28 0 28 0" stroke="#f6c453" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M100 194v22M226 194v22M34 204Q30 220 52 220H282" stroke="#f6c453" stroke-width="8" stroke-linecap="round" fill="none"/></svg>`},
  {a:"Раз…",b:"Ёлочка, гори!",own:1,art:k=>`<svg class="big" style="width:min(80vw,50vh,430px)" viewBox="0 0 200 222" aria-hidden="true">${treeG(0)}<g class="pop">${star5(100,18,32,"#ffe27a")}<text x="100" y="29" text-anchor="middle" font-family="Rubik" font-weight="700" font-size="28" fill="#a8142b">${LET[k]}</text></g></svg>`,
-  go:e=>{const s=e.querySelector(".say"),B=e.querySelectorAll(".ball");later(()=>s.innerHTML=say("Два…"),950);later(()=>s.innerHTML=say("Три…"),1900);later(()=>B.forEach((b,i)=>later(()=>b.classList.add("on"),i*45)),2750)}},
+  go:e=>{const s=e.querySelector(".say"),B=e.querySelectorAll(".ball");later(()=>{s.innerHTML=say("Два…");speak("Два",1.4)},950);later(()=>{s.innerHTML=say("Три…");speak("Три",1.4)},1900);later(()=>B.forEach((b,i)=>later(()=>b.classList.add("on"),i*45)),2750)}},
  {a:"Режем оливье…",b:"Оливье готов!",art:()=>`<div class="set" style="width:min(80vw,46vh,420px)">${["🥔","🥕","🥒","🥚","🫛","🥔","🥕","🥚"].map((f,i)=>`<span class="food" style="--x:${22+(i*29)%50}%;--d:${(.15+i*.29).toFixed(2)}s;--fy:12vh">${f}</span>`).join("")}<svg style="width:100%" viewBox="-52 -82 104 86" aria-hidden="true">${bowl()}</svg></div>`},
  {a:"Танцуют все!",b:"Танцуют все!",art:()=>`<svg style="width:min(40vw,20vh,180px)" viewBox="0 0 300 200" aria-hidden="true"><path class="beam" d="M150 120-150 620H40Z" fill="#ff5d6c" opacity=".25"/><path class="beam" d="M150 120 260 620H450Z" fill="#7fd0ff" opacity=".25" style="animation-delay:-.5s"/><path class="beam" d="M150 120 60 620H240Z" fill="#ffd057" opacity=".2" style="animation-delay:-.25s"/><g class="disco"><path d="M150-60V44" stroke="#c9ccd6" stroke-width="4"/><circle cx="150" cy="116" r="74" fill="#b9c6de"/><g clip-path="url(#dc)">${Array.from({length:81},(_,i)=>`<rect class="${i%4?"":"lamp"}" x="${76+i%9*17}" y="${42+(i/9|0)*17}" width="14" height="14" rx="2" fill="${["#fff","#8fd6ff","#ffd057","#d9e3f5","#ff9ab0"][(i*7)%5]}" style="animation-delay:-${i%5*.5}s"/>`).join("")}</g><clipPath id="dc"><circle cx="150" cy="116" r="70"/></clipPath></g></svg><div class="set pair"><div class="jig">${PUTIN_BUST}</div><div class="jig b">${HOST_TV}</div></div>`},
  {a:"Три… два… один…",b:"С Новым годом!",own:1,art:k=>`<svg class="big" style="width:min(84vw,54vh,500px)" viewBox="0 0 300 300" aria-hidden="true"><g class="sparks" fill="none" stroke-width="6" stroke-linecap="round">${Array.from({length:28},(_,i)=>{const t=i/28*Math.PI*2,r=i%2?150:112;return`<path d="M150 150L${(150+Math.sin(t)*r).toFixed(1)} ${(150-Math.cos(t)*r).toFixed(1)}" stroke="${["#ffd057","#fff","#ff8a9a","#8fd6ff","#6ee7a5"][i%5]}"/>`}).join("")}</g>
@@ -525,23 +531,66 @@ const SCENES=[
 function sceneFor(){ let h=7; for(const c of code+g.qs.map(q=>q.o.join("")).join(""))h=(h*31+c.charCodeAt(0))>>>0;
   const R=n=>{h=(Math.imul(h,1664525)+1013904223)>>>0;return Math.floor(h/4294967296*n)}, mix=a=>{for(let i=a.length-1;i>0;i--){const j=R(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
   return SCENES[[...mix([0,1,8,10,11,12,...mix([2,3,4,5,6,7]).slice(0,3)]),9][g.q%10]]; }
+/* ---------- צלילים: מיוצרים בקוד (WebAudio), והמשפטים ברוסית מוקראים בקול המערכת. ברירת מחדל: פועל אצל המנחה, כבוי אצל שחקנים ---------- */
+let AC=null, bus=null;
+const sndOn=()=>{const v=store.get("snd");return v==null?!!g&&amHost():v==="1"};
+const sndBtn=()=>`<button class="pill" data-do="snd" aria-pressed="${sndOn()}" aria-label="צלילים">${sndOn()?"🔊":"🔇"}</button>`;
+function unlock(){ try{ if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;AC=new C();
+    if(window.speechSynthesis){speechSynthesis.getVoices();const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}}
+  if(AC.state!=="running")AC.resume().catch(()=>{}) }catch(e){} }
+["pointerdown","touchend","keydown"].forEach(t=>document.addEventListener(t,unlock,{passive:true}));
+function kit(c,out,t0){ let nb=null;
+  const env=(v,t,d,at)=>{const G=c.createGain();G.gain.setValueAtTime(.0001,t0+t);G.gain.linearRampToValueAtTime(v,t0+t+at);G.gain.exponentialRampToValueAtTime(.0001,t0+t+Math.max(d,at+.02));G.connect(out);return G};
+  const tone=(f,t,d,v=.2,type="sine",to=0,at=.006)=>{const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t0+t);if(to)o.frequency.exponentialRampToValueAtTime(to,t0+t+d);o.connect(env(v,t,d,at));o.start(t0+t);o.stop(t0+t+d+.05)};
+  const hiss=(t,d,v=.2,f=2000,to=0,q=.8,type="bandpass",at=.004)=>{ if(!nb){nb=c.createBuffer(1,c.sampleRate*2,c.sampleRate);const a=nb.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
+    const s=c.createBufferSource(),F=c.createBiquadFilter();s.buffer=nb;s.loop=true;F.type=type;F.Q.value=q;F.frequency.setValueAtTime(f,t0+t);if(to)F.frequency.exponentialRampToValueAtTime(to,t0+t+d);s.connect(F);F.connect(env(v,t,d,at));s.start(t0+t,Math.random());s.stop(t0+t+d+.05)};
+  const bell=(f,t,d=1.2,v=.16)=>[[1,1],[2.01,.5],[2.76,.32],[5.4,.14]].forEach(([m,a])=>tone(f*m,t,d/Math.sqrt(m),v*a));
+  const boom=(t,v=.6)=>{tone(130,t,.7,v,"sine",32);hiss(t,.6,v*.7,900,90,.5,"lowpass")};
+  const tick=(t,v=.12)=>{tone(1900,t,.03,v,"square",900,.001);hiss(t,.02,v,4000)};
+  return{tone,hiss,bell,boom,tick}; }
+const WHEEL=(()=>{const a=[];let n=0,last=-1;for(let i=0;i<=600;i++){const u=i/600,x=3*(1-u)*(1-u)*u*.13+3*(1-u)*u*u*.14+u*u*u,y=3*(1-u)*(1-u)*u*.72+3*(1-u)*u*u+u*u*u,k=Math.floor(y*80);if(k>n){n=k;if(x*2.7-last>.035){last=x*2.7;a.push(last+.06)}}}return a})();
+const FX=[
+ k=>{WHEEL.forEach(t=>k.tick(t,.16))},
+ k=>{k.hiss(0,.6,.22,3200,1800,.4);k.tone(1400,.55,.12,.05,"sine",300);[523,659,784].forEach((f,i)=>k.bell(f,.75+i*.16,1.2,.1));k.bell(2300,3,1.1,.13);k.bell(2750,3.07,1,.09)},
+ k=>{for(let i=0;i<14;i++)k.hiss(.08+i*.155,.09,.1+i*.008,700+i*60,0,2);k.hiss(2.3,.12,.7,1100,300,.7);k.tone(420,2.3,.13,.6,"sine",90,.002);k.hiss(2.42,2.4,.16,6500,3800,.5,"highpass",.05);for(let i=0;i<16;i++)k.tone(900+(i*397)%1500,2.7+i*.12,.05,.035,"sine",2200)},
+ k=>{for(let i=0;i<6;i++)k.tick(.05+i*.45,.07);[.12,1.02,1.92,2.95].forEach((t,i)=>{k.bell(146,t,2.2,i===3?.42:.3);k.tone(73,t,1.6,.2)})},
+ k=>{for(let i=0;i<46;i++)k.hiss(.1+i*.05,.06,.05+i*.0045,240,0,.8,"lowpass");k.tone(180,2.42,.45,.28,"triangle",760);k.hiss(2.42,.4,.16,700,4200)},
+ k=>{for(let i=0;i<20;i++){const t=.05+i*.15,v=i%2?.05:.1;[3300,4150,5230].forEach(f=>k.tone(f,t,.09,v*.6,"triangle"));k.hiss(t,.05,v,8000,0,1,"highpass")}k.hiss(0,1.5,.13,300,1700,.7,"bandpass",.5);k.hiss(1.5,1.4,.12,1700,280,.7,"bandpass",.1);k.tone(120,2.9,.2,.3,"sine",50)},
+ k=>{[392,494,587].forEach((f,i)=>k.bell(f,.08+i*.93,.9,.2));for(let i=0;i<12;i++)k.bell(784*Math.pow(2,[0,4,7,11][i%4]/12+(i>>2)*.5),2.78+i*.05,.7,.07)},
+ k=>{for(let i=0;i<8;i++){const t=.15+i*.29;k.hiss(t,.05,.3,2600,900,.8);k.tone(240,t,.05,.2,"triangle",110);k.tone(300+i*22,t+.62,.12,.16,"sine",130)}k.bell(1568,2.9,1,.12)},
+ k=>{const b=.25,L=[110,110,165,110,131,131,196,131,98,98,147,98,123,123,185,123];for(let i=0;i<21;i++){const t=.05+i*b;if(i%2===0)k.tone(150,t,.2,.45,"sine",42);if(i%4===2)k.hiss(t,.13,.2,1900,0,.6);k.hiss(t+b/2,.04,.08,8500,0,1,"highpass");k.tone(L[i%16],t,.2,.11,"sawtooth");if(i%4===3)k.tone(L[i%16]*4,t,.16,.07,"square")}},
+ k=>{[.05,.75,1.4].forEach(t=>k.tone(660,t,.12,.1,"square"));k.tone(380,.4,1.9,.12,"sine",2600,.2);k.hiss(.4,1.9,.1,900,3800,.6,"bandpass",.3);k.boom(2.32,.75);for(let i=0;i<34;i++)k.hiss(2.6+Math.random()*2.1,.03,.05+Math.random()*.12,3000+Math.random()*4000,0,2)},
+ k=>{for(let i=0;i<18;i++)k.tone(i%2?760:620,.03+i*.07,.045,.13,"triangle",420);for(let i=0;i<9;i++){k.tone(110,.35+i*.21,.14,.34,"sine",48);k.hiss(.35+i*.21,.07,.1,400,0,.7,"lowpass")}k.tone(280,2.3,.3,.14,"triangle",620);k.tone(140,2.6,.32,.14,"sawtooth",95);k.bell(1047,2.95,.8,.12)},
+ k=>{for(let i=0;i<9;i++)k.hiss(.05+i*.3,.24,.17,380,950,.8,"bandpass",.08);[[.55,.28],[.95,.5],[2.2,.24]].forEach(([t,d])=>k.tone(370,t,d,.24,"sine",300,.06));for(let i=0;i<5;i++)k.hiss(2.75+i*.06,.05,.11,5200,0,1.4);k.bell(1319,3,.7,.13);k.bell(1760,3.16,1,.13)},
+ k=>{for(let i=0;i<9;i++){k.tone(i%2?92:104,.1+i*.3,.24,.14,"sawtooth",i%2?70:84,.05);k.tone(i%2?900:1040,.24+i*.3,.1,.07,"sine",1300);k.hiss(.1+i*.3,.2,.06,900,1500,5)}k.boom(2.93,.7);for(let i=0;i<14;i++)k.hiss(3.1+i*.07,.03,.08,4200+i*150,0,2)}
+];
+function outcome(k,win){ if(win){[[523,0],[659,.12],[784,.24],[1047,.38],[988,.62],[1175,.76]].forEach(([f,t],i)=>{k.tone(f,3.02+t,i>2?.5:.16,.1,"triangle");k.tone(f/2,3.02+t,.2,.06,"square")})}
+  else{k.tone(294,3.05,.34,.15,"triangle",262);k.tone(233,3.42,.7,.15,"triangle",165)} }
+/* גובה קול שונה לכל סצנה; זה קול המערכת, לא חיקוי של אדם */
+const PITCH=[.9,1,1.1,.6,.9,.7,1.4,1.1,1.1,1,1.6,1.3,.6];
+function speak(t,p=1){ const s=window.speechSynthesis; if(!sndOn()||!s)return; try{ const V=s.getVoices(), v=V.find(x=>/^ru/i.test(x.lang)); if(V.length&&!v)return;
+  s.cancel(); const u=new SpeechSynthesisUtterance(t.replace(/[«»]/g,"")); u.lang="ru-RU"; if(v)u.voice=v; u.pitch=p; u.rate=1.05; s.speak(u) }catch(e){} }
+function hush(){ if(bus){const b=bus;bus=null;try{b.gain.cancelScheduledValues(0);b.gain.setTargetAtTime(0,AC.currentTime,.03);setTimeout(()=>b.disconnect(),250)}catch(e){}} try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){} }
+function mixTo(c,dest,t0,i,win){ const G=c.createGain(), L=c.createDynamicsCompressor(); G.gain.value=2.2; L.threshold.value=-16; L.ratio.value=12; L.attack.value=.002; const Z=c.createGain(); Z.gain.value=.66; G.connect(L); L.connect(Z); Z.connect(dest); const k=kit(c,G,t0); if(FX[i])FX[i](k); if(win!=null)outcome(k,win); return G }
+function play(i,win){ if(!sndOn()||!AC||AC.state!=="running")return; try{bus=mixTo(AC,AC.destination,AC.currentTime+.03,i,win)}catch(e){} }
+function finaleSound(){ hush(); if(!sndOn()||!AC||AC.state!=="running")return; try{const G=mixTo(AC,AC.destination,AC.currentTime-2.9,-1,true);bus=G;const k=kit(AC,G,AC.currentTime+.1);for(let i=0;i<7;i++){k.boom(1.1+i*.55,.3);for(let j=0;j<6;j++)k.hiss(1.3+i*.55+j*.05,.03,.08,4000+j*500,0,2)}}catch(e){} speak("С Новым годом!",1.1) }
 let showT=[]; const later=(f,t)=>showT.push(setTimeout(f,t));
-function endShow(){showT.forEach(clearTimeout);showT=[];const e=$("#show");e.hidden=true;e.innerHTML="";e.className=""}
+function endShow(){hush();showT.forEach(clearTimeout);showT=[];const e=$("#show");e.hidden=true;e.innerHTML="";e.className=""}
 function show(){ endShow(); if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
   const e=$("#show"), Q=quest(), k=Q.right, sc=sceneFor(), m=mine(), pts=m&&(g.gain||{})[m[0]], did=m&&answers()[m[0]], first=Object.entries(g.gain||{}).find(([,v])=>v>PTS), fp=first&&g.players[first[0]], win=m?pts:fp;
-  const line=m?(pts?`נכון! +${pts}`:did?"לא הפעם":"לא הספקתם לענות"):fp?`הכי מהר: ${esc(fp.name)}`:"אף אחד לא ידע";
+  const line=m?(pts?(pts>PTS?"נכון, והכי מהר!":"נכון!"):did?"לא הפעם":"לא הספקתם לענות"):fp?`הכי מהר: ${esc(fp.name)}`:"אף אחד לא ידע";
   e.innerHTML=`<div class="rays"></div><span class="say">${say(sc.a)}</span>${sc.art(k)}${sc.own?"":`<div class="run">${LET.map((l,i)=>`<b class="o${i}">${l}</b>`).join("")}</div>`}
     <div class="ans"><p>${LET[k]}. ${Q.opts[k]}</p><p>${line}</p></div><span class="skip">נגיעה במסך מדלגת</span>`;
-  e.hidden=false;
+  e.hidden=false; const si=SCENES.indexOf(sc); play(si,!!win); later(()=>speak(sc.a,PITCH[si]),120);
   if(sc.go)later(()=>sc.go(e,k),60);
   if(!sc.own){ const B=e.querySelectorAll(".run b"), n=12+k; let t=500; for(let i=0;i<=n;i++){later(()=>B.forEach((b,j)=>b.classList.toggle("on",j===i%4)),t);t+=(2150*(i+1)*2)/((n+1)*(n+2))} }
-  later(()=>{ e.classList.add("done"); e.querySelector(".say").innerHTML=say(!win&&sc===SCENES[0]?"Не угадали!":sc.b); if(win)for(let i=0;i<60;i++){const c=document.createElement("i");c.className="conf";
+  later(()=>{ e.classList.add("done"); const fin=!win&&si===0?"Не угадали!":sc.b; e.querySelector(".say").innerHTML=say(fin); speak(fin,PITCH[si]); if(win)for(let i=0;i<60;i++){const c=document.createElement("i");c.className="conf";
     c.style.cssText=`left:${Math.random()*100}%;background:${BULB[i%4]};--dx:${(Math.random()*160-80)|0}px;--r:${(Math.random()*1400-700)|0}deg;animation-duration:${(1.5+Math.random()*1.5).toFixed(2)}s;animation-delay:${(Math.random()*.5).toFixed(2)}s`;e.appendChild(c)} },2950);
   later(endShow,5600);
 }
 $("#show").addEventListener("click",ev=>{ev.stopPropagation();endShow()});
 const STARS=()=>`<div class="stars"><figure><span class="say">${say("Приз в студию!")}</span>${HOST_TV}</figure><figure><span class="say">${say("С Новым годом!")}</span>${PUTIN_TV.replace(/<g class="noise">.*?<\/g>/s,"")}</figure></div>`;
-function podium(me){const r=ranked(), s=(p,n)=>p?`<div>${n===1?'<span class="crown">👑</span>':""}${av(p)}<p class="nm">${esc(p.name)}</p><p class="step s${n}"><b>${n}</b>${p.score}</p></div>`:"<div></div>";
+function podium(me){const r=ranked(), s=(p,n)=>p?`<div>${n===1?'<span class="crown">👑</span>':""}${av(p)}<p class="nm">${esc(p.name)}</p><p class="step s${n}"><b>${n}</b>${okTxt(p.ok)}<small>${secTxt(p.ms)}</small></p></div>`:"<div></div>";
   return`${HELLO}<h1 class="center" style="font-size:clamp(26px,6vw,46px)">${r[0]?esc(r[0].name)+" במקום הראשון":"סוף המשחק"}</h1>
   <div class="finale"><div class="pod">${s(r[1],2)}${s(r[0],1)}${s(r[2],3)}</div>${STARS()}</div><div class="card narrow" style="width:100%">${boardHTML(me)}</div>`}
 const qrCache={}; function qr(){const u=joinURL(); if(!qrCache[u]){if(typeof qrcode==="undefined")return"";const q=qrcode(0,"M");q.addData(u);q.make();qrCache[u]=q.createSvgTag({cellSize:8,margin:16,scalable:true})}
@@ -553,22 +602,22 @@ function render(){ if(!g)return;
   if(amHost())renderHost(); else renderPlayer(); }
 function renderHost(){
   const P=ranked().sort((a,b)=>a.at-b.at), n=P.length, ph=g.phase, head=`<header class="top"><span class="disp">${ph==="lobby"?(g.demo?"משחק ניסיון":"משחק נובי גוד"):ph==="podium"?"סיום":num()}</span>
-    <span><button class="pill code" data-do="qr" aria-label="הצגת קוד ההצטרפות">${code}</button> <button class="pill" data-do="menu">אפשרויות</button></span></header>`;
+    <span><button class="pill code" data-do="qr" aria-label="הצגת קוד ההצטרפות">${code}</button> <button class="pill" data-do="menu">אפשרויות</button> ${sndBtn()}</span></header>`;
   const cta=(t,dis)=>`<button class="btn cta" data-do="next"${dis?" disabled":""}>${t}</button>`;
   if(ph==="lobby")return paint("h-lobby",head+`<div class="main"><div class="lobby">
     <section class="card center stack"><h1 style="font-size:28px">סרקו כדי להצטרף</h1>${qr()}<div class="bigcode">${code}</div><button class="link" data-do="share">שליחת קישור במקום סריקה</button></section>
     <section class="card stack"><h2 style="font-size:26px">בפנים ${n} מתוך ${MAX}</h2>${n?`<ul class="chips">${P.map(p=>`<li class="chip">${av(p)}${esc(p.name)}<button class="x" data-do="kick" data-id="${p.id}" aria-label="הסרת ${esc(p.name)}">✕</button></li>`).join("")}</ul>`:"<p>השמות יופיעו כאן ברגע שיצטרפו.</p>"}
-    ${tree(0)}<p class="center">30 שניות לשאלה. 10 נקודות לתשובה נכונה, ועוד 5 לראשון שענה נכון.</p>${g.demo?`<p class="center"><b>שאלות דמה לבדיקה בלבד.</b> למשחק האמיתי: אפשרויות, ואז סבב חדש.</p>`:""}${n?`<button class="link" data-do="clear">נקה לובי והתחל מחדש</button>`:""}</section>
+    ${tree(0)}<p class="center">30 שניות לשאלה. מנצח מי שענה נכון על הכי הרבה שאלות, ובשוויון מי שהיה הכי מהיר בסך הכול.</p>${g.demo?`<p class="center"><b>שאלות דמה לבדיקה בלבד.</b> למשחק האמיתי: אפשרויות, ואז סבב חדש.</p>`:""}${n?`<button class="link" data-do="clear">נקה לובי והתחל מחדש</button>`:""}</section>
     </div></div>`+cta(n?`התחלת המשחק (${n} בפנים)`:"מחכים לשחקן ראשון",!n),"wide");
   if(ph==="podium")return paint("h-pod",head+`<div class="main">${podium()}</div>`+cta("משחק חוזר עם אותם שחקנים"),"wide");
-  const side=`<aside class="card side"><h2>ניקוד</h2>${boardHTML()}${n<=4?tree(ph==="question"?g.q:g.q+1):""}</aside>`, play=h=>`<div class="main"><div class="play"><div class="stack">${h}</div>${side}</div></div>`;
+  const side=`<aside class="card side"><h2>דירוג</h2>${boardHTML()}${n<=4?tree(ph==="question"?g.q:g.q+1):""}</aside>`, play=h=>`<div class="main"><div class="play"><div class="stack">${h}</div>${side}</div></div>`;
   const Q=quest(), A=answers(), c=[0,0,0,0]; Object.entries(A).forEach(([id,a])=>{if(g.players[id])c[a.c]++});
   const got=Object.keys(A).filter(id=>g.players[id]).length;
   if(ph==="question")return paint("h-q"+g.q,head+play(`${garland()}<div class="clock"><p>ענו ${got} מתוך ${n}</p>${CLOCK}</div><h1 class="q">${Q.text}</h1>
     <div class="opts">${Q.opts.map((o,i)=>`<div class="opt o${i}"><b>${LET[i]}</b>${o}</div>`).join("")}</div>`)+cta("חשיפת התשובה"),"wide");
   const f=Object.entries(g.gain||{}).find(([,v])=>v>PTS), fp=f&&g.players[f[0]];
   paint("h-r"+g.q,head+play(`<h1 class="q">${Q.text}</h1><div class="opts">${Q.opts.map((o,i)=>`<div class="opt o${i} ${i===Q.right?"right":"dim"}"><b>${i===Q.right?"✓":LET[i]}</b>${o}<small>${c[i]||""}</small></div>`).join("")}</div>
-    <section class="card stack"><p style="color:var(--ink);font-size:20px">${Q.why}</p><p>${fp?`התשובה הנכונה הראשונה: ${esc(fp.name)}, 15 נקודות.`:"הפעם אף אחד לא ענה נכון."}</p></section>`)+cta(g.q+1<ROUNDS?"לשאלה הבאה":"לפודיום"),"wide");
+    <section class="card stack"><p style="color:var(--ink);font-size:20px">${Q.why}</p><p>${fp?`התשובה הנכונה הראשונה: ${esc(fp.name)}.`:"הפעם אף אחד לא ענה נכון."}</p></section>`)+cta(g.q+1<ROUNDS?"לשאלה הבאה":"לפודיום"),"wide");
 }
 function renderPlayer(){
   const m=mine();
@@ -576,7 +625,7 @@ function renderPlayer(){
     return paint("p-join"+joinWhy,`<div class="main narrow">${HELLO}<form class="card stack" data-form="join"><h1 style="font-size:30px">מצטרפים למשחק</h1>
     ${joinWhy?`<p>${joinWhy}</p>`:full?`<p>כבר יש ${MAX} שחקנים. אפשר להיכנס רק עם שם שכבר במשחק.</p>`:""}<div><label for="nm">איך קוראים לך?</label><input id="nm" maxlength="14" autocomplete="off" enterkeyhint="go" value="${esc(store.get("name")||"")}"></div>
     <button class="btn">כניסה למשחק</button></form></div>`); }
-  const [id,p]=m, ph=g.phase, n=Object.keys(g.players).length, head=`<header class="top"><span style="display:flex;align-items:center;gap:9px;font-weight:700">${av(p)}${esc(p.name)}</span><span class="pill" style="display:flex;align-items:center">${p.score} נקודות</span></header>`;
+  const [id,p]=m, ph=g.phase, n=Object.keys(g.players).length, head=`<header class="top"><span style="display:flex;align-items:center;gap:9px;font-weight:700">${av(p)}${esc(p.name)}</span><span style="display:flex;gap:8px">${sndBtn()}<span class="pill" style="display:flex;align-items:center">${okTxt(p.ok)}</span></span></header>`;
   const out=`<button class="link" data-do="leave">יציאה מהמשחק</button>`;
   if(ph==="lobby")return paint("p-lobby",head+`<div class="main narrow center">${tree(0)}<section class="card stack"><h1 style="font-size:32px">אתם בפנים!</h1><p>המשחק יתחיל כשהמנחה ילחץ על התחלה. השאירו את הדף פתוח.</p>
     <ul class="chips" style="justify-content:center">${ranked().sort((a,b)=>a.at-b.at).map(x=>`<li class="chip">${av(x)}${esc(x.name)}${x.id===id?" (אני)":""}</li>`).join("")}</ul></section>${out}</div>`);
@@ -587,8 +636,8 @@ function renderPlayer(){
     return paint("p-q"+g.q,head+`<div class="main narrow">${garland()}<div class="clock"><p>${ch!=null?`התשובה נשלחה. ענו ${got} מתוך ${n}`:over?"נגמר הזמן":num()}</p>${CLOCK}</div><h1 class="q">${Q.text}</h1>
     <div class="opts">${Q.opts.map((o,i)=>`<button class="opt o${i}${ch===i?" pick":ch!=null||over?" dim":""}" data-do="ans" data-i="${i}"${ch!=null||over?" disabled":""}><b>${LET[i]}</b>${o}</button>`).join("")}</div></div>`);}
   const gain=(g.gain||{})[id];
-  paint("p-r"+g.q,head+`<div class="main narrow center"><h1 class="verdict">${gain>PTS?"הכי מהר! +15":gain?"נכון! +10":ch==null?"נגמר הזמן":"לא הפעם"}</h1>
-    <section class="card stack"><p>התשובה הנכונה</p><div class="opt o${Q.right} right" style="outline:0"><b>${LET[Q.right]}</b>${Q.opts[Q.right]}</div><p style="color:var(--ink)">${Q.why}</p></section><section class="card stack"><h2 style="font-size:24px">${place===1&&p.score?"👑 אתם מובילים!":`מקום ${place} מתוך ${n}`}</h2>${boardHTML(id)}</section></div>`);
+  paint("p-r"+g.q,head+`<div class="main narrow center"><h1 class="verdict">${gain>PTS?"נכון, והכי מהר!":gain?"נכון!":ch==null?"נגמר הזמן":"לא הפעם"}</h1>
+    <section class="card stack"><p>התשובה הנכונה</p><div class="opt o${Q.right} right" style="outline:0"><b>${LET[Q.right]}</b>${Q.opts[Q.right]}</div><p style="color:var(--ink)">${Q.why}</p></section><section class="card stack"><h2 style="font-size:24px">${place===1&&p.ok?"👑 אתם מובילים!":`מקום ${place} מתוך ${n}`}</h2>${boardHTML(id)}</section></div>`);
 }
 function home(msg=""){
   if(unsub)unsub(); unsub=null; g=null; code=null; history.replaceState(null,"",location.pathname);
@@ -610,11 +659,12 @@ const ACT={
   ans:b=>answer(+b.dataset.i),
   kick:b=>run(()=>kick(b.dataset.id)),
   clear:()=>confirmBox("לנקות את הלובי?","כל השחקנים יוסרו. הם יוכלו להצטרף שוב עם אותו קוד.","נקה לובי",clearLobby),
+  snd:()=>{store.set("snd",sndOn()?"0":"1");unlock();if(!sndOn())hush();else if(AC)AC.resume().then(()=>{const k=kit(AC,AC.destination,AC.currentTime+.05);k.bell(784,0,.6,.15);k.bell(1047,.12,.8,.15)}).catch(()=>{});render()},
   qr:()=>box(`<div class="stack center"><h2 style="font-size:26px">סרקו כדי להצטרף</h2>${qr()}<div class="bigcode">${code}</div><button class="btn alt" data-do="close">סגירה</button></div>`),
-  menu:()=>box(`<div class="stack"><h2 style="font-size:26px">אפשרויות</h2><button class="btn alt" data-do="reset">איפוס המשחק</button><p>חוזרים ללובי עם אותם שחקנים, אותו קוד ואפס נקודות.</p><button class="btn alt" data-do="fresh">סבב חדש</button><p>סוגרים את הסבב הזה ופותחים אחד ריק עם קוד חדש והשאלות האמיתיות.</p><button class="btn alt" data-do="demo">סבב ניסיון</button><p>סוגרים את הסבב הזה ופותחים סבב עם שאלות דמה, לבדיקה בלבד.</p><button class="btn" data-do="close">חזרה למשחק</button></div>`),
-  reset:()=>confirmBox("לאפס את המשחק?","הנקודות יימחקו וכולם יחזרו ללובי.","איפוס המשחק",restart),
+  menu:()=>box(`<div class="stack"><h2 style="font-size:26px">אפשרויות</h2><button class="btn alt" data-do="reset">איפוס המשחק</button><p>חוזרים ללובי עם אותם שחקנים, אותו קוד, והתוצאות מתאפסות.</p><button class="btn alt" data-do="fresh">סבב חדש</button><p>סוגרים את הסבב הזה ופותחים אחד ריק עם קוד חדש והשאלות האמיתיות.</p><button class="btn alt" data-do="demo">סבב ניסיון</button><p>סוגרים את הסבב הזה ופותחים סבב עם שאלות דמה, לבדיקה בלבד.</p><button class="btn" data-do="close">חזרה למשחק</button></div>`),
+  reset:()=>confirmBox("לאפס את המשחק?","התוצאות יימחקו וכולם יחזרו ללובי.","איפוס המשחק",restart),
   fresh:()=>confirmBox("לפתוח סבב חדש?","הסבב הנוכחי ייסגר, וכולם יצטרכו לסרוק קוד חדש.","סבב חדש",()=>newRound()),
-  leave:()=>confirmBox("לצאת מהמשחק?","המקום והנקודות שלכם יימחקו.","יציאה",async()=>{const m=mine();leaving=true;if(m)await kick(m[0])}),
+  leave:()=>confirmBox("לצאת מהמשחק?","המקום והתוצאות שלכם יימחקו.","יציאה",async()=>{const m=mine();leaving=true;if(m)await kick(m[0])}),
   share:async()=>{const url=joinURL();try{if(navigator.share)await navigator.share({title:"משחק נובי גוד",url});else{await navigator.clipboard.writeText(url);toast("הקישור הועתק.")}}catch(e){if(e.name!=="AbortError")toast(url)}},
   claim:()=>box(`<form class="stack" data-form="claim"><h2 style="font-size:26px">המשך הנחיה כאן</h2><p>המכשיר הזה יהפוך למנחה, והמכשיר הקודם יפסיק להנחות.</p><div><label for="cc">קוד הסבב</label><input id="cc" class="code center" maxlength="6" autocomplete="off" autocapitalize="characters"></div><button class="btn">המשך הנחיה</button><button type="button" class="btn alt" data-do="close">ביטול</button></form>`)
 };
