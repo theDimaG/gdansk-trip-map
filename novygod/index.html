@@ -160,6 +160,8 @@ dialog::backdrop{background:#2a0009cc}
 #show .guy{width:min(40vw,34vh,290px);flex:none;margin-left:-5vw}
 #show .tv{width:min(88vw,62vh,520px)}
 .say{display:inline-block;direction:ltr;background:#fff;color:#3a0d16;border-radius:20px;padding:8px 20px;font-weight:700;font-size:clamp(19px,4.6vw,32px);animation:pop .4s .25s both cubic-bezier(.3,1.7,.5,1)}
+.say{line-height:1.2}.say small{display:block;font-size:.68em;font-weight:500;color:#8a3040;margin-top:2px}
+.flags-he{text-align:center;font-weight:600;color:var(--gold);font-size:clamp(17px,4.4vw,24px);line-height:1.2;margin:0}
 @keyframes pop{from{transform:scale(0)}}
 .bob{animation:bob 1.1s infinite alternate ease-in-out}
 @keyframes bob{from{transform:translateY(0) rotate(-1.2deg)}to{transform:translateY(-6px) rotate(1.2deg)}}
@@ -413,7 +415,10 @@ function tree(n){ // כדור שלג: היולקה שבתוכו נדלקת כד�
   ${flakes.map(([x,d],i)=>`<circle class="fl" cx="${x}" cy="${20+i%3*6}" r="${1.6+i%3*.6}" fill="#fff" style="animation-delay:-${d}s;animation-duration:${5+i%4}s"/>`).join("")}</g>
   <circle cx="120" cy="112" r="102" fill="none" stroke="#e8f4ff" stroke-opacity=".75" stroke-width="4"/><path d="M36 92Q46 46 88 28" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="8" stroke-linecap="round"/><circle cx="31" cy="112" r="4" fill="#fff" opacity=".7"/></svg>`}
 /* ---------- תפאורה: ענפי אשוח, ושולחן החג ---------- */
-const HELLO=`<p class="flags" dir="ltr" role="img" aria-label="С Новым годом!">${[..."С НОВЫМ ГОДОМ!"].map((c,i)=>c===" "?"<i></i>":`<b class="f${i%4}" style="--y:${(Math.sin(i/12*Math.PI)*11).toFixed(1)}px" aria-hidden="true">${c}</b>`).join("")}</p>`;
+/* כל כיתוב ברוסית מוצג עם תרגום לעברית מתחתיו */
+const HE={"Вращайте барабан!":"סובבו את הגלגל!","Приз в студию!":"הפרס לאולפן!","Не угадали!":"לא ניחשתם!","Дорогие друзья!":"חברים יקרים!","С Новым годом!":"שנה חדשה שמחה!","Шампанское!":"שמפניה!","Ура!":"הידד!","Бом! Бом! Бом!":"בום! בום! בום!","Двенадцать!":"שתים־עשרה!","Сектор «Приз»!":"משבצת הפרס!","Дедушка Мороз!":"סבא כפור!","Подарки приехали!":"המתנות הגיעו!","Раз…":"אחת…","Два…":"שתיים…","Три…":"שלוש…","Ёлочка, гори!":"אשוח, הידלק!","Режем оливье…":"חותכים סלט אוליבייה…","Оливье готов!":"האוליבייה מוכן!","Танцуют все!":"כולם רוקדים!","Три… два… один…":"שלוש… שתיים… אחת…","Отдай мандарин!":"תחזיר את המנדרינה!","Поделились!":"התחלקו!","Почта!":"דואר!","Вам письмо!":"יש לכם מכתב!","Тянем!":"מושכים!","Бабах!":"בום!"};
+const say=t=>`${t}<small dir="rtl" lang="he">${HE[t]||""}</small>`;
+const HELLO=`<p class="flags" dir="ltr" role="img" aria-label="С Новым годом!">${[..."С НОВЫМ ГОДОМ!"].map((c,i)=>c===" "?"<i></i>":`<b class="f${i%4}" style="--y:${(Math.sin(i/12*Math.PI)*11).toFixed(1)}px" aria-hidden="true">${c}</b>`).join("")}</p><p class="flags-he">${HE["С Новым годом!"]}</p>`;
 const CLOCK=`<span class="secs" role="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#1d1033" stroke="#f6c453" stroke-width="4"/><circle cx="50" cy="50" r="30" fill="none" stroke="#f6c453" stroke-opacity=".5"/>
  ${Array.from({length:12},(_,i)=>i%3?`<path d="M50 8v8" stroke="#f6c453" stroke-width="3" transform="rotate(${i*30} 50 50)"/>`:"").join("")}
  <g fill="#f6c453" font-size="13" font-weight="700" text-anchor="middle" font-family="Georgia,serif"><text x="50" y="18">XII</text><text x="86" y="54.500">III</text><text x="50" y="92">VI</text><text x="14" y="54.500">IX</text></g>
@@ -507,7 +512,7 @@ const SCENES=[
    <path d="M176 118Q170 60 214 54 262 54 258 124L250 160H176Z" fill="#0e7a4c"/><path d="M196 58q18-22 36-2l-6 12h-24z" fill="#17885a"/><path d="M194 66h40" stroke="#f6c453" stroke-width="6" stroke-linecap="round"/>${star5(217,108,18,"#f6c453")}
    <g transform="translate(120 -10) scale(1.05)">${MOROZ}</g><path d="M44 118Q30 116 34 134 42 192 90 194H246Q276 190 272 118 270 104 258 112 250 150 214 152H112Q70 152 58 124 54 118 44 118Z" fill="#a8142b" stroke="#f6c453" stroke-width="6" stroke-linejoin="round"/><path d="M84 174q14-14 28 0t28 0 28 0 28 0 28 0" stroke="#f6c453" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M100 194v22M226 194v22M34 204Q30 220 52 220H282" stroke="#f6c453" stroke-width="8" stroke-linecap="round" fill="none"/></svg>`},
  {a:"Раз…",b:"Ёлочка, гори!",own:1,art:k=>`<svg class="big" style="width:min(80vw,50vh,430px)" viewBox="0 0 200 222" aria-hidden="true">${treeG(0)}<g class="pop">${star5(100,18,32,"#ffe27a")}<text x="100" y="29" text-anchor="middle" font-family="Rubik" font-weight="700" font-size="28" fill="#a8142b">${LET[k]}</text></g></svg>`,
-  go:e=>{const s=e.querySelector(".say"),B=e.querySelectorAll(".ball");later(()=>s.textContent="Два…",950);later(()=>s.textContent="Три…",1900);later(()=>B.forEach((b,i)=>later(()=>b.classList.add("on"),i*45)),2750)}},
+  go:e=>{const s=e.querySelector(".say"),B=e.querySelectorAll(".ball");later(()=>s.innerHTML=say("Два…"),950);later(()=>s.innerHTML=say("Три…"),1900);later(()=>B.forEach((b,i)=>later(()=>b.classList.add("on"),i*45)),2750)}},
  {a:"Режем оливье…",b:"Оливье готов!",art:()=>`<div class="set" style="width:min(80vw,46vh,420px)">${["🥔","🥕","🥒","🥚","🫛","🥔","🥕","🥚"].map((f,i)=>`<span class="food" style="--x:${22+(i*29)%50}%;--d:${(.15+i*.29).toFixed(2)}s;--fy:12vh">${f}</span>`).join("")}<svg style="width:100%" viewBox="-52 -82 104 86" aria-hidden="true">${bowl()}</svg></div>`},
  {a:"Танцуют все!",b:"Танцуют все!",art:()=>`<svg style="width:min(40vw,20vh,180px)" viewBox="0 0 300 200" aria-hidden="true"><path class="beam" d="M150 120-150 620H40Z" fill="#ff5d6c" opacity=".25"/><path class="beam" d="M150 120 260 620H450Z" fill="#7fd0ff" opacity=".25" style="animation-delay:-.5s"/><path class="beam" d="M150 120 60 620H240Z" fill="#ffd057" opacity=".2" style="animation-delay:-.25s"/><g class="disco"><path d="M150-60V44" stroke="#c9ccd6" stroke-width="4"/><circle cx="150" cy="116" r="74" fill="#b9c6de"/><g clip-path="url(#dc)">${Array.from({length:81},(_,i)=>`<rect class="${i%4?"":"lamp"}" x="${76+i%9*17}" y="${42+(i/9|0)*17}" width="14" height="14" rx="2" fill="${["#fff","#8fd6ff","#ffd057","#d9e3f5","#ff9ab0"][(i*7)%5]}" style="animation-delay:-${i%5*.5}s"/>`).join("")}</g><clipPath id="dc"><circle cx="150" cy="116" r="70"/></clipPath></g></svg><div class="set pair"><div class="jig">${PUTIN_BUST}</div><div class="jig b">${HOST_TV}</div></div>`},
  {a:"Три… два… один…",b:"С Новым годом!",own:1,art:k=>`<svg class="big" style="width:min(84vw,54vh,500px)" viewBox="0 0 300 300" aria-hidden="true"><g class="sparks" fill="none" stroke-width="6" stroke-linecap="round">${Array.from({length:28},(_,i)=>{const t=i/28*Math.PI*2,r=i%2?150:112;return`<path d="M150 150L${(150+Math.sin(t)*r).toFixed(1)} ${(150-Math.cos(t)*r).toFixed(1)}" stroke="${["#ffd057","#fff","#ff8a9a","#8fd6ff","#6ee7a5"][i%5]}"/>`}).join("")}</g>
@@ -525,17 +530,17 @@ function endShow(){showT.forEach(clearTimeout);showT=[];const e=$("#show");e.hid
 function show(){ endShow(); if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
   const e=$("#show"), Q=quest(), k=Q.right, sc=sceneFor(), m=mine(), pts=m&&(g.gain||{})[m[0]], did=m&&answers()[m[0]], first=Object.entries(g.gain||{}).find(([,v])=>v>PTS), fp=first&&g.players[first[0]], win=m?pts:fp;
   const line=m?(pts?`נכון! +${pts}`:did?"לא הפעם":"לא הספקתם לענות"):fp?`הכי מהר: ${esc(fp.name)}`:"אף אחד לא ידע";
-  e.innerHTML=`<div class="rays"></div><span class="say">${sc.a}</span>${sc.art(k)}${sc.own?"":`<div class="run">${LET.map((l,i)=>`<b class="o${i}">${l}</b>`).join("")}</div>`}
+  e.innerHTML=`<div class="rays"></div><span class="say">${say(sc.a)}</span>${sc.art(k)}${sc.own?"":`<div class="run">${LET.map((l,i)=>`<b class="o${i}">${l}</b>`).join("")}</div>`}
     <div class="ans"><p>${LET[k]}. ${Q.opts[k]}</p><p>${line}</p></div><span class="skip">נגיעה במסך מדלגת</span>`;
   e.hidden=false;
   if(sc.go)later(()=>sc.go(e,k),60);
   if(!sc.own){ const B=e.querySelectorAll(".run b"), n=12+k; let t=500; for(let i=0;i<=n;i++){later(()=>B.forEach((b,j)=>b.classList.toggle("on",j===i%4)),t);t+=(2150*(i+1)*2)/((n+1)*(n+2))} }
-  later(()=>{ e.classList.add("done"); e.querySelector(".say").textContent=!win&&sc===SCENES[0]?"Не угадали!":sc.b; if(win)for(let i=0;i<60;i++){const c=document.createElement("i");c.className="conf";
+  later(()=>{ e.classList.add("done"); e.querySelector(".say").innerHTML=say(!win&&sc===SCENES[0]?"Не угадали!":sc.b); if(win)for(let i=0;i<60;i++){const c=document.createElement("i");c.className="conf";
     c.style.cssText=`left:${Math.random()*100}%;background:${BULB[i%4]};--dx:${(Math.random()*160-80)|0}px;--r:${(Math.random()*1400-700)|0}deg;animation-duration:${(1.5+Math.random()*1.5).toFixed(2)}s;animation-delay:${(Math.random()*.5).toFixed(2)}s`;e.appendChild(c)} },2950);
   later(endShow,5600);
 }
 $("#show").addEventListener("click",ev=>{ev.stopPropagation();endShow()});
-const STARS=()=>`<div class="stars"><figure><span class="say">Приз в студию!</span>${HOST_TV}</figure><figure><span class="say">С Новым годом!</span>${PUTIN_TV.replace(/<g class="noise">.*?<\/g>/s,"")}</figure></div>`;
+const STARS=()=>`<div class="stars"><figure><span class="say">${say("Приз в студию!")}</span>${HOST_TV}</figure><figure><span class="say">${say("С Новым годом!")}</span>${PUTIN_TV.replace(/<g class="noise">.*?<\/g>/s,"")}</figure></div>`;
 function podium(me){const r=ranked(), s=(p,n)=>p?`<div>${n===1?'<span class="crown">👑</span>':""}${av(p)}<p class="nm">${esc(p.name)}</p><p class="step s${n}"><b>${n}</b>${p.score}</p></div>`:"<div></div>";
   return`${HELLO}<h1 class="center" style="font-size:clamp(26px,6vw,46px)">${r[0]?esc(r[0].name)+" במקום הראשון":"סוף המשחק"}</h1>
   <div class="finale"><div class="pod">${s(r[1],2)}${s(r[0],1)}${s(r[2],3)}</div>${STARS()}</div><div class="card narrow" style="width:100%">${boardHTML(me)}</div>`}
