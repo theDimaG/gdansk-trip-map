@@ -148,6 +148,43 @@ dialog::backdrop{background:#2a0009cc}
 .side{padding:20px}.side h2{font-size:26px;margin-bottom:12px}.side .globe{display:none}
 .side .row{gap:9px;padding:6px 14px;font-size:18px}.side .row.first{font-size:20px;padding-block:9px}.side .row .n{width:1.2em}
 @media(min-width:820px){.play{grid-template-columns:minmax(0,1fr) 310px;align-items:start}.side .globe{display:block;width:170px;margin-top:18px}}
+#show{position:fixed;inset:0;z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px 14px;overflow:hidden;cursor:pointer;text-align:center;
+  background:radial-gradient(circle at 50% 42%,#2b4fa8,#101f57 60%,#070d2b);animation:sh .3s}
+@keyframes sh{from{opacity:0}}
+#show .rays{position:absolute;left:50%;top:42%;width:220vmax;height:220vmax;margin:-110vmax;background:repeating-conic-gradient(#ffffff0d 0 9deg,#0000 9deg 18deg);animation:ray 40s linear infinite}
+@keyframes ray{to{transform:rotate(360deg)}}
+#show>*{position:relative}
+#show .set{display:flex;align-items:flex-end;justify-content:center;direction:ltr;width:100%}
+#show .wheel{width:min(62vw,52vh,430px);flex:none}
+#show .wheel .spin{transform-origin:150px 156px;transition:transform 2.7s cubic-bezier(.13,.72,.14,1)}
+#show .guy{width:min(40vw,34vh,290px);flex:none;margin-left:-5vw}
+#show .tv{width:min(88vw,62vh,520px)}
+.say{display:inline-block;direction:ltr;background:#fff;color:#3a0d16;border-radius:20px;padding:8px 20px;font-weight:700;font-size:clamp(19px,4.6vw,32px);animation:pop .4s .25s both cubic-bezier(.3,1.7,.5,1)}
+@keyframes pop{from{transform:scale(0)}}
+.bob{animation:bob 1.1s infinite alternate ease-in-out}
+@keyframes bob{from{transform:translateY(0) rotate(-1.2deg)}to{transform:translateY(-6px) rotate(1.2deg)}}
+.arm{transform-box:fill-box;transform-origin:0 100%;animation:arm .55s infinite alternate ease-in-out}
+@keyframes arm{from{transform:rotate(-7deg)}to{transform:rotate(9deg)}}
+.toast-arm{animation:cheers 1.3s infinite alternate ease-in-out}
+@keyframes cheers{from{transform:translateY(9px)}to{transform:translateY(-7px)}}
+.noise{animation:noise .75s steps(6) both}
+@keyframes noise{0%,70%{opacity:1}100%{opacity:0}}
+.run{display:flex;gap:12px;direction:rtl}
+.run b{width:clamp(50px,13vw,76px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:clamp(24px,6vw,36px);color:#fff;opacity:.4;border:4px solid #0000;
+  background:radial-gradient(circle at 32% 28%,#ffffffb0,#fff0 32%),var(--o)}
+.run b.on{opacity:1;border-color:var(--gold);transform:scale(1.18)}
+.ans{min-height:104px;visibility:hidden}
+.ans p{font-family:Fredoka,Rubik,sans-serif;font-weight:600;font-size:clamp(28px,7.4vw,54px);line-height:1.2;color:var(--gold);text-wrap:balance}
+.ans p+p{font-size:clamp(20px,5vw,30px);color:#fff;margin-top:6px}
+.done .ans{visibility:visible;animation:pop .45s both cubic-bezier(.3,1.7,.5,1)}
+.conf{position:absolute!important;top:-24px;width:11px;height:17px;animation:conf linear both}
+@keyframes conf{to{transform:translate(var(--dx),110vh) rotate(var(--r))}}
+.skip{font-size:15px;color:#ffffffb8}
+.finale{display:grid;gap:18px;width:100%}
+.stars{display:flex;justify-content:center;align-items:flex-end;gap:12px;max-width:620px;margin-inline:auto;width:100%}
+.stars figure{flex:1;min-width:0;text-align:center}.stars svg{width:min(100%,210px);height:auto;display:block;margin:6px auto 0}.stars .say{font-size:clamp(14px,3.8vw,21px);padding:6px 13px}
+@media(min-width:820px){.finale{grid-template-columns:minmax(0,1fr) minmax(0,2.1fr) minmax(0,1fr);align-items:end}.stars{display:contents}.finale .pod{order:1}.stars figure:last-child{order:2}}
+@media(prefers-reduced-motion:reduce){#show .rays,.bob,.arm,.toast-arm,.conf{animation:none}}
 </style>
 </head>
 <body>
@@ -157,6 +194,7 @@ dialog::backdrop{background:#2a0009cc}
 <svg id="fur" aria-hidden="true"></svg>
 <div id="app"><div class="main center"><p>מתחברים…</p></div></div>
 <div id="toast" role="status" hidden></div>
+<div id="show" role="status" hidden></div>
 <dialog id="dlg"></dialog>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -233,10 +271,11 @@ function connect(c){
   history.replaceState(null,"","?g="+c); paint("load",`<div class="main center"><p>מתחברים לסבב…</p></div>`);
   unsub=ref(c).onSnapshot(s=>{
     if(!s.exists){ if(!s.metadata.fromCache){g=null;gone()} return; }
-    const had=!!mine(); g=s.data({serverTimestamps:"estimate"}); if(g.phase==="board")g.phase="reveal";
+    const had=!!mine(), was=g&&g.phase+g.q; g=s.data({serverTimestamps:"estimate"}); if(g.phase==="board")g.phase="reveal";
     if(had&&!mine()&&!amHost()&&!leaving)joinWhy=had&&Object.values(g.players).some(p=>norm(p.name)===norm(store.get("name")||""))
       ?"נכנסו עם השם הזה ממכשיר אחר.":"המנחה פינה את המקום. אפשר להצטרף שוב.";
     leaving=false; render();
+    if(g.phase!=="reveal")endShow(); else if(was==="question"+g.q&&(amHost()||mine()))show();
   },fail);
   syncClock();
 }
@@ -349,9 +388,60 @@ function feast(W){
 }
 const garland=()=>`<div class="garland" aria-hidden="true">${Array.from({length:SECS},(_,i)=>`<i style="--c:${BULB[i%4]}"></i>`).join("")}</div>`;
 const boardHTML=me=>`<ol class="board">${ranked().map((p,i)=>`<li class="row${i===0&&p.score?" first":""}${p.id===me?" me":""}"><span class="n">${i===0&&p.score?"👑":i+1}</span>${av(p)}<span class="nm">${esc(p.name)}</span><span class="pts">${p.score}</span>${g.phase==="reveal"&&g.gain&&g.gain[p.id]?`<span class="plus">+${g.gain[p.id]}</span>`:""}</li>`).join("")}</ol>`;
+/* ---------- אנימציית החשיפה: גלגל שדה הפלאות, או נאום השנה החדשה בטלוויזיה (ציורים קריקטוריים) ---------- */
+const HOST_TV=`<svg class="guy" viewBox="0 0 200 200" aria-label="מנחה שדה הפלאות"><g class="bob" style="transform-origin:90px 200px">
+ <path d="M16 202Q16 146 62 136H118Q164 146 164 202Z" fill="#1b1826"/><path d="M66 136 90 186 114 136Z" fill="#fff"/><path d="M66 136 50 152 84 196 90 186ZM114 136l16 16-34 44-6-10Z" fill="#37324a"/>
+ <path d="M90 145 69 134V158ZM90 145l21-11v24Z" fill="#d21f35"/><circle cx="90" cy="146" r="6" fill="#a8142b"/><circle cx="90" cy="170" r="2.500" fill="#1b1826"/>
+ <path d="M72 112h36v24q-18 13-36 0Z" fill="#e5ad86"/><circle cx="45" cy="78" r="10" fill="#efb891"/><circle cx="135" cy="78" r="10" fill="#efb891"/>
+ <path d="M46 66Q46 20 90 20T134 66V84Q134 128 90 130 46 128 46 84Z" fill="#f7caa5"/>
+ <path d="M44 74Q36 26 66 18 90 6 116 18 144 28 136 74 131 58 129 48 118 36 104 38 88 28 72 38 56 40 51 50 48 60 44 74Z" fill="#8b837f"/><path d="M58 26Q88 14 122 28" stroke="#b1aaa5" stroke-width="4" fill="none" stroke-linecap="round"/>
+ <path d="M56 60Q67 51 80 59M100 59Q113 51 124 60" stroke="#6b625e" stroke-width="6" fill="none" stroke-linecap="round"/>
+ <ellipse cx="69" cy="72" rx="8.500" ry="6.500" fill="#fff"/><ellipse cx="111" cy="72" rx="8.500" ry="6.500" fill="#fff"/><circle cx="71" cy="72" r="4" fill="#4a3324"/><circle cx="113" cy="72" r="4" fill="#4a3324"/><path d="M60 82q9 5 18 1M102 83q9 4 18-1" stroke="#d99b76" stroke-width="2.500" fill="none" stroke-linecap="round"/>
+ <path d="M71 108Q90 130 109 108Z" fill="#8a2430"/><path d="M76 110h28q-3 6-14 6t-14-6" fill="#fff"/>
+ <path d="M90 93Q66 86 47 106 44 118 54 119 74 118 90 106 106 118 126 119 136 118 133 106 114 86 90 93Z" fill="#a39a95"/><path d="M88 98Q70 95 56 110M92 98q18-3 32 12" stroke="#c9c2bd" stroke-width="3" fill="none" stroke-linecap="round"/>
+ <ellipse cx="90" cy="86" rx="12" ry="10.500" fill="#eda985"/><ellipse cx="86" cy="82" rx="3.500" ry="2.500" fill="#fbd9c2"/><circle cx="56" cy="92" r="7" fill="#f09a80" opacity=".5"/><circle cx="124" cy="92" r="7" fill="#f09a80" opacity=".5"/>
+ <g class="arm"><path d="M150 176 178 128" stroke="#1b1826" stroke-width="25" stroke-linecap="round"/><path d="m177 130 6-11" stroke="#fff" stroke-width="22"/><circle cx="185" cy="111" r="12" fill="#f7caa5"/><path d="m185 104-3-15" stroke="#f7caa5" stroke-width="7" stroke-linecap="round"/></g></g></svg>`;
+const PUTIN_TV=`<svg class="tv" viewBox="0 0 320 262" aria-label="פוטין בנאום השנה החדשה"><defs><clipPath id="scr"><rect x="30" y="52" width="222" height="172" rx="20"/></clipPath><linearGradient id="nt" x2="0" y2="1"><stop stop-color="#142b66"/><stop offset="1" stop-color="#3c68b5"/></linearGradient></defs>
+ <path d="M150 38 104 4M160 38 214 2" stroke="#c9ccd6" stroke-width="4" stroke-linecap="round"/><circle cx="104" cy="4" r="5" fill="#f6c453"/><circle cx="214" cy="4" r="5" fill="#f6c453"/>
+ <path d="M58 240 48 260M262 240l10 20" stroke="#4d2a12" stroke-width="9" stroke-linecap="round"/><rect x="12" y="36" width="296" height="206" rx="24" fill="#7d4820"/><rect x="12" y="36" width="296" height="206" rx="24" fill="none" stroke="#a9672f" stroke-width="5"/><rect x="24" y="46" width="234" height="184" rx="24" fill="#24140a"/>
+ <circle cx="283" cy="78" r="13" fill="#f6c453"/><path d="M283 68v10" stroke="#7d4820" stroke-width="4"/><circle cx="283" cy="114" r="13" fill="#f6c453"/><path d="m283 114 8 6" stroke="#7d4820" stroke-width="4"/><path d="M270 150h26M270 162h26M270 174h26M270 186h26M270 198h26" stroke="#4d2a12" stroke-width="4" stroke-linecap="round"/>
+ <g clip-path="url(#scr)"><rect x="30" y="52" width="222" height="172" fill="url(#nt)"/>
+  <g><path d="M62 92 92 146H74L100 188H72V210H52V188H24L50 146H32Z" fill="#13734a"/><path d="m62 80 4 9 10 1-7 6 2 10-9-5-9 5 2-10-7-6 10-1Z" fill="#ffe27a"/><g><circle class="lamp" cx="58" cy="122" r="4" fill="#ff5d6c"/><circle class="lamp" cx="72" cy="140" r="4" fill="#ffd057" style="animation-delay:-1s"/><circle class="lamp" cx="48" cy="164" r="4" fill="#7fd0ff" style="animation-delay:-1.700s"/><circle class="lamp" cx="76" cy="178" r="4" fill="#ff5d6c" style="animation-delay:-.6s"/></g></g>
+  <g fill="#fff"><circle cx="100" cy="76" r="2"/><circle cx="208" cy="72" r="2.500"/><circle cx="232" cy="112" r="2"/><circle cx="112" cy="110" r="1.800"/><circle cx="222" cy="150" r="2"/></g>
+  <g transform="translate(78 48)"><path d="M8 182Q10 142 56 132H104Q150 142 152 182Z" fill="#1d2942"/><path d="M60 130 80 176 100 130Z" fill="#fff"/><path d="M76 137h8l5 34-9 9-9-9Z" fill="#8f1626"/><path d="M60 130 46 146 74 182H80ZM100 130l14 16-28 36h-6Z" fill="#2c3b5c"/>
+   <path d="M66 108h28v24l-14 10-14-10Z" fill="#e2b393"/><ellipse cx="46" cy="74" rx="6" ry="10" fill="#e9bd9d"/><ellipse cx="114" cy="74" rx="6" ry="10" fill="#e9bd9d"/>
+   <path d="M47 62Q45 20 80 20T113 62Q114 92 103 108 92 122 80 122T57 108Q46 92 47 62Z" fill="#f4cfb3"/>
+   <path d="M46 70Q38 30 64 19 92 7 110 26 120 40 114 70 112 52 106 42 101 33 90 31 72 28 60 36 50 46 46 70Z" fill="#b39a78"/><path d="M58 30Q80 17 104 29" stroke="#cdb797" stroke-width="3" fill="none" stroke-linecap="round"/>
+   <path d="M56 63q9-5 17-1M87 62q8-4 17 1" stroke="#a48a68" stroke-width="3.500" fill="none" stroke-linecap="round"/><path d="M57 72q8-6 16 0-8 5-16 0ZM87 72q8-6 16 0-8 5-16 0Z" fill="#fff"/><circle cx="65" cy="72" r="2.900" fill="#4a7fa8"/><circle cx="95" cy="72" r="2.900" fill="#4a7fa8"/><path d="M58 79q7 3 14 1M88 80q7 2 14-1" stroke="#dba985" stroke-width="2" fill="none"/>
+   <path d="M80 70 76 88q4 5 9 1" stroke="#d79f7c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M68 102q12 7 25-1" stroke="#b3655a" stroke-width="3.500" fill="none" stroke-linecap="round"/><path d="M62 92q-3 6-1 11M99 92q3 6 1 11" stroke="#e0b092" stroke-width="2" fill="none"/>
+   <g class="toast-arm"><path d="M136 184 148 146" stroke="#1d2942" stroke-width="22" stroke-linecap="round"/><path d="m147 148 3-10" stroke="#fff" stroke-width="18"/><path d="M143 90h20l-4 30q-6 8-12 0Z" fill="#ffe59a"/><path d="M142 82h22l-5 38q-6 8-12 0ZM153 124v20" fill="none" stroke="#fff" stroke-width="2.500"/><circle cx="151" cy="131" r="10" fill="#f4cfb3"/></g></g>
+  <g class="noise"><rect x="30" y="52" width="222" height="172" fill="#9aa0ad"/><path d="M30 62h222M30 78h222M30 97h222M30 112h222M30 133h222M30 150h222M30 171h222M30 186h222M30 207h222" stroke="#2b2f3b" stroke-width="6" stroke-dasharray="9 5 3 11 17 4"/></g>
+  <path d="M46 66Q110 52 160 60L96 220H46Z" fill="#fff" opacity=".07"/></g></svg>`;
+function wheelSVG(){const C=["#c81e36","#1f5fbf","#0e7a4c","#8a3fa8"],P=(a,r)=>[150+Math.sin(a)*r,156-Math.cos(a)*r].map(v=>v.toFixed(1)).join(" "),s=Math.PI/4;
+  return`<svg class="wheel" viewBox="0 0 300 312" aria-hidden="true"><circle cx="150" cy="156" r="146" fill="#b87a1a"/><circle cx="150" cy="156" r="140" fill="#f6c453"/><g class="spin">
+  ${Array.from({length:8},(_,i)=>`<path d="M150 156L${P(i*s-s/2,128)}A128 128 0 0 1 ${P(i*s+s/2,128)}Z" fill="${C[i%4]}" stroke="#ffe08c" stroke-width="3"/><text x="150" y="70" transform="rotate(${i*45} 150 156)" text-anchor="middle" font-family="Rubik" font-weight="700" font-size="46" fill="#fff">${LET[i%4]}</text>`).join("")}
+  <circle cx="150" cy="156" r="34" fill="#f6c453" stroke="#b87a1a" stroke-width="5"/><path d="m150 132 7 16 17 2-13 11 4 17-15-9-15 9 4-17-13-11 17-2Z" fill="#c81e36"/></g>
+  ${Array.from({length:16},(_,i)=>`<circle class="lamp" cx="${P(i*Math.PI/8+.2,134.5).split(" ")[0]}" cy="${P(i*Math.PI/8+.2,134.5).split(" ")[1]}" r="4.500" fill="#fff" style="animation-delay:-${i%2?1.3:0}s"/>`).join("")}<path d="M132 0H168L150 40Z" fill="#fff" stroke="#c81e36" stroke-width="4" stroke-linejoin="round"/></svg>`}
+let showT=[]; const later=(f,t)=>showT.push(setTimeout(f,t));
+function endShow(){showT.forEach(clearTimeout);showT=[];const e=$("#show");e.hidden=true;e.innerHTML="";e.className=""}
+function show(){ endShow(); if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;
+  const e=$("#show"), Q=quest(), m=mine(), pts=m&&(g.gain||{})[m[0]], did=m&&answers()[m[0]], first=Object.entries(g.gain||{}).find(([,v])=>v>PTS), fp=first&&g.players[first[0]], wheel=g.q%2===0, win=m?pts:fp;
+  const line=m?(pts?`נכון! +${pts}`:did?"לא הפעם":"לא הספקתם לענות"):fp?`הכי מהר: ${esc(fp.name)}`:"אף אחד לא ידע";
+  e.innerHTML=`<div class="rays"></div>${wheel?`<span class="say">Вращайте барабан!</span><div class="set">${wheelSVG()}${HOST_TV}</div>`
+    :`<span class="say">С Новым годом!</span>${PUTIN_TV}<div class="run">${LET.map((l,i)=>`<b class="o${i}">${l}</b>`).join("")}</div>`}
+    <div class="ans"><p>${LET[Q.right]}. ${Q.opts[Q.right]}</p><p>${line}</p></div><span class="skip">נגיעה במסך מדלגת</span>`;
+  e.hidden=false;
+  if(wheel)later(()=>{e.querySelector(".spin").style.transform=`rotate(${1800-(Q.right+(g.q%4?4:0))*45}deg)`},60);
+  else{ const B=e.querySelectorAll(".run b"), n=12+Q.right; let t=650; for(let i=0;i<=n;i++){later(()=>B.forEach((b,j)=>b.classList.toggle("on",j===i%4)),t);t+=70+i*i*1.35} }
+  later(()=>{ e.classList.add("done"); const s=e.querySelector(".say"); if(wheel)s.textContent=win?"Приз в студию!":"Не угадали!"; if(win)for(let i=0;i<60;i++){const c=document.createElement("i");c.className="conf";
+    c.style.cssText=`left:${Math.random()*100}%;background:${BULB[i%4]};--dx:${(Math.random()*160-80)|0}px;--r:${(Math.random()*1400-700)|0}deg;animation-duration:${(1.5+Math.random()*1.5).toFixed(2)}s;animation-delay:${(Math.random()*.5).toFixed(2)}s`;e.appendChild(c)} },2900);
+  later(endShow,5400);
+}
+$("#show").addEventListener("click",ev=>{ev.stopPropagation();endShow()});
+const STARS=()=>`<div class="stars"><figure><span class="say">Приз в студию!</span>${HOST_TV}</figure><figure><span class="say">С Новым годом!</span>${PUTIN_TV.replace(/<g class="noise">.*?<\/g>/s,"")}</figure></div>`;
 function podium(me){const r=ranked(), s=(p,n)=>p?`<div>${n===1?'<span class="crown">👑</span>':""}${av(p)}<p class="nm">${esc(p.name)}</p><p class="step s${n}"><b>${n}</b>${p.score}</p></div>`:"<div></div>";
   return`${HELLO}<h1 class="center" style="font-size:clamp(26px,6vw,46px)">${r[0]?esc(r[0].name)+" במקום הראשון":"סוף המשחק"}</h1>
-  <div class="pod">${s(r[1],2)}${s(r[0],1)}${s(r[2],3)}</div><div class="card narrow" style="width:100%">${boardHTML(me)}</div>`}
+  <div class="finale"><div class="pod">${s(r[1],2)}${s(r[0],1)}${s(r[2],3)}</div>${STARS()}</div><div class="card narrow" style="width:100%">${boardHTML(me)}</div>`}
 const qrCache={}; function qr(){const u=joinURL(); if(!qrCache[u]){if(typeof qrcode==="undefined")return"";const q=qrcode(0,"M");q.addData(u);q.make();qrCache[u]=q.createSvgTag({cellSize:8,margin:16,scalable:true})}
   return`<div class="qr">${qrCache[u]}</div>`}
 const num=()=>`שאלה ${g.q+1} מתוך ${ROUNDS}`;
@@ -406,7 +496,7 @@ function home(msg=""){
   <form class="card stack" data-form="code"><div><label for="cd">יש לכם קוד?</label><input id="cd" class="code center" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="YA3MS2" value="${esc(store.get("last")||"")}"></div><button class="btn alt">הצטרפות עם קוד</button></form>
   <button class="link" data-do="claim">המשך הנחיה ממכשיר אחר</button></div>`);
 }
-function gone(){ if(store.get("hosting")===code)store.set("hosting",null); if(store.get("last")===code)store.set("last",null); home("הסבב הזה נסגר. סרקו את הקוד החדש, או פתחו משחק חדש.") }
+function gone(){ endShow(); if(store.get("hosting")===code)store.set("hosting",null); if(store.get("last")===code)store.set("last",null); home("הסבב הזה נסגר. סרקו את הקוד החדש, או פתחו משחק חדש.") }
 
 /* ---------- חלונות ---------- */
 let yes=null;
